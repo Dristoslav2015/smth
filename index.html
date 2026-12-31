@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Програма</title>
+<style>
+html { overflow-x: hidden; touch-action: pan-y; }
+body { margin: 0; background: #171a35; color: #f3f1ff; font: 17px/1.5 Roboto, "Noto Sans", sans-serif; }
+main { max-width: 480px; margin: 0 auto; padding: 24vh 24px 40px; }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 10px; }
+p { margin: 0 0 14px; color: #d6d8f0; }
+#where { color: #ffd9a1; word-break: break-all; -webkit-user-select: all; user-select: all; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 12px 20px; min-height: 48px; background: #ffc477; color: #331a05; }
+button:focus { outline: 3px solid #7db8ff; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main aria-live="polite">
+  <h1 id="title">Відкриваю…</h1>
+  <p id="note"></p>
+  <p id="where" hidden></p>
+  <button id="again" hidden>Спробувати ще раз</button>
+</main>
+<script>
+(function () {
+  var id = (/[?&]s=([\w-]{6,200})(?:&|$)/.exec(location.search) || [])[1];
+  var m = /tgWebAppData=(.*?)(?:&tgWebApp|$)/.exec(location.hash), init = m ? m[1] : '';
+  if (init && init.indexOf('=') < 0) init = decodeURIComponent(init);
+
+  function $(x) { return document.getElementById(x); }
+  function say(title, note, again) { $('title').textContent = title; $('note').textContent = note || ''; $('again').hidden = !again; }
+
+  function telegram(type, data) {
+    try {
+      if (window.TelegramWebviewProxy) window.TelegramWebviewProxy.postEvent(type, JSON.stringify(data || {}));
+      else if (window.parent !== window) window.parent.postMessage(JSON.stringify({ eventType: type, eventData: data || {} }), 'https://web.telegram.org');
+    } catch (e) { }
+  }
+  function call(what, args, ok, fail) {
+    var x = new XMLHttpRequest();
+    x.open('POST', 'https://script.google.com/macros/s/' + id + '/exec', true);
+    x.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
+    x.timeout = 40000;
+    x.onload = function () {
+      if (x.status === 200 && x.responseText.charAt(0) === '{') ok(x.responseText); else fail();
+    };
+    x.onerror = x.ontimeout = fail;
+    x.send(JSON.stringify({ web: what, args: args }));
+  }
+
+  var tries = 0;
+  function open() {
+    say('Відкриваю…');
+    call('open', [init], function (r) {
+      r = JSON.parse(r);
+      if (r.err) return say('Треба оновити скрипт', 'Вставте в Google новий текст скрипта й розгорніть нову версію, як написано в інструкції.', true);
+      if (!r.page) return say('Ще трохи', 'Програму ще не передано. Перевірте, чи телефон увімкнений, і спробуйте за хвилину.', true);
+      window.APP = { call: call, init: init, first: r.first };
+      document.open(); document.write(r.page); document.close();
+    }, function () {
+      if (++tries < 3) return setTimeout(open, 1500);
+      tries = 0;
+      say('Немає зв\'язку', 'Не вдалося з\'єднатися зі скриптом Google. Перевірте інтернет.', true);
+    });
+  }
+
+  telegram('web_app_ready');
+  telegram('web_app_expand');
+  telegram('web_app_set_header_color', { color: '#171a35' });
+  telegram('web_app_set_background_color', { color: '#171a35' });
+  $('again').onclick = open;
+
+  if (!id) {
+    say('Сторінка працює', 'Залишився один крок: надішліть цю адресу своєму боту в Telegram.');
+    $('where').textContent = location.href.split(/[?#]/)[0];
+    $('where').hidden = false;
+  } else if (!init) say('Відкрийте в Telegram', 'Ця сторінка працює лише з кнопки «Програма» у вашому боті.');
+  else open();
+})();
+</script>
+</body>
+</html>
